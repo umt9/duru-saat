@@ -1,0 +1,72 @@
+using System;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Flipqlo.Rendering;
+
+namespace Flipqlo;
+
+public partial class ScreensaverWindow : Window
+{
+    private Point? _initialMousePos;
+    private const double MouseMoveThreshold = 10.0;
+
+    public ScreensaverWindow(UserSettings settings, bool isPreview = false)
+    {
+        InitializeComponent();
+
+        Content = new FlipClockRenderer(settings);
+
+        if (!isPreview)
+        {
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            Topmost = true;
+            ShowInTaskbar = false;
+
+            MouseMove += OnMouseMove;
+            MouseDown += OnInputExit;
+            KeyDown += OnInputExit;
+        }
+    }
+
+    public void SetBounds(int left, int top, int width, int height)
+    {
+        new WindowInteropHelper(this).EnsureHandle();
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        Left = left / dpi.DpiScaleX;
+        Top = top / dpi.DpiScaleY;
+        Width = width / dpi.DpiScaleX;
+        Height = height / dpi.DpiScaleY;
+        WindowState = WindowState.Normal;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+
+        if (_initialMousePos == null)
+        {
+            _initialMousePos = pos;
+            return;
+        }
+
+        var delta = pos - _initialMousePos.Value;
+        if (delta.Length > MouseMoveThreshold)
+        {
+            CloseAll();
+        }
+    }
+
+    private void OnInputExit(object sender, EventArgs e)
+    {
+        CloseAll();
+    }
+
+    private void CloseAll()
+    {
+        Application.Current.Shutdown();
+    }
+}
