@@ -1,8 +1,5 @@
 using System;
-using System.ComponentModel;
 using System.Globalization;
-using System.IO;
-using System.Security;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using Flipqlo.Native;
@@ -14,44 +11,72 @@ public partial class ConfigWindow : Window
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
+    private readonly IProfileStore _profiles;
+    private readonly SaverController _controller;
+    private UserSettings _saved = new();
+    private SaverState? _state;
     private bool _initialized;
-    private bool _screenSaverEnabled;
     private string _loadedIdleMinutes = "";
+    private int _loadedSeconds;
+    private const string Pending = "Kaydedilmemiş değişiklikler var.";
+    private const string RangeHint = "1 ile 1440 arasında tam dakika gir.";
 
-    public ConfigWindow()
+    public ConfigWindow() : this(new ProfileStore(), new ScreenSaverSettings()) { }
+
+    internal ConfigWindow(IProfileStore profiles, IScreenSaverSystem system)
     {
+        _profiles = profiles;
+        _controller = new SaverController(system, profiles);
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 16);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 16);
-
-        var settings = UserSettings.Load();
-        ShowSeconds.IsChecked = settings.ShowSeconds;
-        ShowDate.IsChecked = settings.ShowDate;
         DateFormat.Items.Add("4 Aralık 2026");
         DateFormat.Items.Add("4 Aralık Cuma");
         DateFormat.Items.Add("04.12.2026");
-        DateFormat.SelectedIndex = (int)settings.DateFormat;
 
+        try { _saved = profiles.Load(); }
+        catch (Exception error) when (SettingsErrors.Expected(error))
+        {
+            ShowFeedback("Kayıtlı tercihler okunamadı. Mevcut ayarlar korunuyor.");
+            ApplySettings.IsEnabled = ToggleScreenSaver.IsEnabled = IdleMinutes.IsEnabled = false;
+            ShowSeconds.IsEnabled = ShowDate.IsEnabled = DateFormat.IsEnabled = false;
+            ToggleScreenSaver.Content = "Etkinleştir";
+            return;
+        }
+
+        ShowSeconds.IsChecked = _saved.ShowSeconds;
+        ShowDate.IsChecked = _saved.ShowDate;
+        DateFormat.SelectedIndex = (int)_saved.DateFormat;
         _initialized = true;
         RefreshPreview();
-        RefreshWindowsState(forceTimeoutRefresh: true);
+        RefreshWindowsState(reset: true);
     }
 
     private void OnMinimizePanel(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
     private void OnClosePanel(object sender, RoutedEventArgs e) => Close();
 
     private void OnActivated(object sender, EventArgs e)
     {
-        if (_initialized)
-            RefreshWindowsState();
+        if (_initialized) RefreshWindowsState();
     }
 
     private void OnOptionChanged(object sender, RoutedEventArgs e)
     {
-        if (_initialized)
-            RefreshPreview();
+        if (!_initialized) return;
+        RefreshPreview();
+        UpdateFeedback();
     }
+
+    private void OnMinutesChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initialized) UpdateFeedback();
+    }
+
+    private bool TimeEdited => IdleMinutes.IsEnabled && IdleMinutes.Text.Trim() != _loadedIdleMinutes;
+    private bool Dirty => TimeEdited || ReadClockSettings() != _saved;
+
+    private void UpdateFeedback() =>
+        ShowFeedback(Dirty ? Pending : ToggleScreenSaver.ToolTip as string);
 
     private void RefreshPreview()
     {
@@ -60,113 +85,136 @@ public partial class ConfigWindow : Window
         PreviewHost.Child = new FlipClockRenderer(settings);
     }
 
-    private UserSettings ReadClockSettings()
+    private UserSettings ReadClockSettings() => _saved with
     {
-        var settings = UserSettings.Load();
-        settings.ShowSeconds = ShowSeconds.IsChecked == true;
-        settings.ShowDate = ShowDate.IsChecked == true;
-        settings.DateFormat = (StudyDateFormat)DateFormat.SelectedIndex;
-        return settings;
+        ShowSeconds = ShowSeconds.IsChecked == true,
+        ShowDate = ShowDate.IsChecked == true,
+        DateFormat = (StudyDateFormat)DateFormat.SelectedIndex
+    };
+
+    private void OnApply(object sender, RoutedEventArgs e) => Save(activate: false);
+
+    private void OnToggleScreenSaver(object sender, RoutedEventArgs e)
+    {
+        if (_state?.IsEnabled != true)
+        {
+            Save(activate: true);
+            return;
+        }
+
+        try
+        {
+            _controller.Restore();
+            if (RefreshWindowsState())
+                ShowFeedback(Dirty ? Pending : "Duru Saat devre dışı bırakıldı.");
+        }
+        catch (Exception error) when (SettingsErrors.Expected(error))
+        {
+            RefreshWindowsState();
+            ShowFeedback(error is InvalidOperationException ? error.Message :
+                "Önceki ayarlar geri yüklenemedi. Windows ayarlarını kontrol et.");
+        }
     }
 
-    private void OnApply(object sender, RoutedEventArgs e)
+    private void Save(bool activate)
     {
-        int? newTimeout = null;
-        if (IdleMinutes.IsEnabled && IdleMinutes.Text.Trim() != _loadedIdleMinutes)
+        if (_state is not { } state) return;
+        // Preserve exact seconds (e.g. 90) unless the displayed field was edited.
+        int seconds = _loadedSeconds;
+        if (TimeEdited)
         {
-            if (!int.TryParse(IdleMinutes.Text.Trim(), NumberStyles.None, Turkish, out int minutes)
-                || minutes < 1 || minutes > ScreenSaverSettings.MaxTimeoutMinutes)
+            if (!int.TryParse(IdleMinutes.Text.Trim(), NumberStyles.None, Turkish, out int minutes) ||
+                minutes < 1 || minutes > ScreenSaverSettings.MaxTimeoutMinutes)
             {
-                ShowFeedback($"Bekleme süresi 1 ile {ScreenSaverSettings.MaxTimeoutMinutes} dakika arasında bir tam sayı olmalı.");
+                ShowFeedback(RangeHint);
                 IdleMinutes.Focus();
                 IdleMinutes.SelectAll();
                 return;
             }
-
-            newTimeout = minutes * 60;
+            seconds = minutes * 60;
         }
 
-        bool clockSettingsSaved = false;
+        bool saved = false;
         try
         {
-            ReadClockSettings().Save();
-            clockSettingsSaved = true;
-            if (newTimeout is int seconds)
-                ScreenSaverSettings.SaveTimeout(seconds);
-
-            if (RefreshWindowsState(forceTimeoutRefresh: true))
-                ShowFeedback("Ayarlar uygulandı.");
-        }
-        catch (Exception error) when (IsSettingsError(error))
-        {
-            RefreshWindowsState();
-            ShowFeedback(clockSettingsSaved
-                ? "Saat ayarları kaydedildi. Bekleme süresi değiştirilemedi."
-                : "Saat ayarları kaydedilemedi.");
-        }
-    }
-
-    private void OnToggleScreenSaver(object sender, RoutedEventArgs e)
-    {
-        bool enable = !_screenSaverEnabled;
-        try
-        {
-            ScreenSaverSettings.SetEnabled(enable);
-            if (RefreshWindowsState())
+            if (_profiles.Load() != _saved)
             {
-                ShowFeedback(_screenSaverEnabled == enable
-                    ? null
-                    : "Windows ekran koruyucu durumunu değiştirmedi.");
+                ShowFeedback("Tercihler başka bir pencerede değişti. Paneli kapatıp yeniden aç.");
+                return;
             }
+            if (_controller.Read() != state)
+            {
+                RefreshWindowsState();
+                ShowFeedback("Windows ayarları değişti. Süreyi kontrol edip tekrar dene.");
+                return;
+            }
+
+            var options = ReadClockSettings() with
+            {
+                TimeoutSeconds = state.IsTimeoutManaged ? _saved.TimeoutSeconds : seconds
+            };
+            _profiles.Save(options);
+            _saved = options;
+            saved = true;
+            _controller.Apply(state, seconds, activate);
+            if (!RefreshWindowsState(reset: true))
+            {
+                ShowFeedback("Tercihler kaydedildi. Windows ayarları doğrulanamadı.");
+                return;
+            }
+            if ((activate || state.IsEnabled) && (_state?.IsEnabled != true || _state.TimeoutSeconds != seconds))
+            {
+                ShowFeedback("Tercihler kaydedildi. Windows farklı ayarlar kullanıyor.");
+                return;
+            }
+            ShowFeedback(activate ? "Ayarlar kaydedildi. Duru Saat etkin." :
+                state.IsEnabled ? "Ayarlar uygulandı." : "Tercihler kaydedildi. Windows ayarları değişmedi.");
         }
-        catch (Exception error) when (IsSettingsError(error))
+        catch (Exception error) when (SettingsErrors.Expected(error))
         {
-            RefreshWindowsState();
-            ShowFeedback(error is InvalidOperationException
-                ? error.Message
-                : "Windows ekran koruyucu ayarı değiştirilemedi.");
+            RefreshWindowsState(reset: saved);
+            ShowFeedback(saved
+                ? "Tercihler kaydedildi. " + (error is InvalidOperationException ? error.Message :
+                    "Windows ayarları uygulanamadı. Ekran koruyucuyu kontrol et.")
+                : "Ayarlar kaydedilemedi. Windows ayarları değişmedi.");
         }
     }
 
-    private bool RefreshWindowsState(bool forceTimeoutRefresh = false)
+    private bool RefreshWindowsState(bool reset = false)
     {
         try
         {
-            var state = ScreenSaverSettings.Read();
-            _screenSaverEnabled = state.IsEnabled;
-            ScreenSaverStatus.Text = state.IsEnabled ? "Ekran koruyucu etkin" : "Ekran koruyucu devre dışı";
+            var state = _controller.Read();
+            bool useCurrent = reset || !TimeEdited || state.IsTimeoutManaged;
+            _state = state;
+            ScreenSaverStatus.Text = state.IsEnabled ? "Duru Saat etkin" : "Duru Saat devre dışı";
             RaiseLiveChange(ScreenSaverStatus);
             ToggleScreenSaver.Content = state.IsEnabled ? "Devre dışı bırak" : "Etkinleştir";
-            ToggleScreenSaver.IsEnabled = state.LocalPath is not null && !state.IsSelectionManaged;
+            ToggleScreenSaver.IsEnabled = state.LocalPath != null && !state.IsSelectionManaged;
             ToggleScreenSaver.ToolTip = state.IsSelectionManaged
                 ? "Ekran koruyucu Windows ilkesiyle yönetiliyor."
                 : state.LocalPath is null ? "Flipqlo.scr dosyası bulunamadı." : null;
+            ApplySettings.IsEnabled = true;
             IdleMinutes.IsEnabled = !state.IsTimeoutManaged;
-            IdleMinutes.ToolTip = state.IsTimeoutManaged ? "Bekleme süresi Windows ilkesiyle yönetiliyor." : null;
+            IdleMinutes.ToolTip = state.IsTimeoutManaged ? "Bekleme süresi Windows ilkesiyle yönetiliyor." : RangeHint;
 
-            if (forceTimeoutRefresh || state.IsTimeoutManaged || IdleMinutes.Text.Trim() == _loadedIdleMinutes)
+            if (useCurrent)
             {
-                int seconds = state.TimeoutSeconds > 0 || state.IsTimeoutManaged
-                    ? Math.Max(0, state.TimeoutSeconds)
-                    : ScreenSaverSettings.DefaultTimeoutSeconds;
-                _loadedIdleMinutes = (seconds / 60m).ToString("0.##", Turkish);
+                _loadedSeconds = state.IsEnabled || state.IsTimeoutManaged ? state.TimeoutSeconds :
+                    _saved.TimeoutSeconds ?? (state.TimeoutSeconds > 0 ? state.TimeoutSeconds :
+                        ScreenSaverSettings.DefaultTimeoutSeconds);
+                _loadedIdleMinutes = (_loadedSeconds / 60m).ToString("0.##", Turkish);
                 IdleMinutes.Text = _loadedIdleMinutes;
             }
-
-            if (ToggleScreenSaver.ToolTip is string message)
-                ShowFeedback(message);
-            else if (IdleMinutes.ToolTip is string timeoutMessage)
-                ShowFeedback(timeoutMessage);
-
+            UpdateFeedback();
             return true;
         }
-        catch (Exception error) when (IsSettingsError(error))
+        catch (Exception error) when (SettingsErrors.Expected(error))
         {
-            _screenSaverEnabled = false;
-            ScreenSaverStatus.Text = "Ekran koruyucu durumu okunamadı";
+            _state = null;
+            ScreenSaverStatus.Text = "Durum okunamadı";
             ToggleScreenSaver.Content = "Etkinleştir";
-            ToggleScreenSaver.IsEnabled = false;
-            IdleMinutes.IsEnabled = false;
+            ToggleScreenSaver.IsEnabled = ApplySettings.IsEnabled = IdleMinutes.IsEnabled = false;
             ShowFeedback("Windows ekran koruyucu ayarları okunamadı.");
             return false;
         }
@@ -175,7 +223,6 @@ public partial class ConfigWindow : Window
     private void ShowFeedback(string? message)
     {
         Feedback.Text = message ?? "";
-        Feedback.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         RaiseLiveChange(Feedback);
     }
 
@@ -184,7 +231,4 @@ public partial class ConfigWindow : Window
         if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
-
-    private static bool IsSettingsError(Exception error) =>
-        error is Win32Exception or IOException or UnauthorizedAccessException or SecurityException or InvalidOperationException;
 }

@@ -9,12 +9,14 @@
     <AssemblyName>Flipqlo</AssemblyName>
     <Product>Duru Saat</Product>
     <ApplicationIcon>DuruSaat.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Description>Duru Saat, Windows için sade bir flip saat ekran koruyucusu.</Description>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="DuruSaat.ico"/>
+    <InternalsVisibleTo Include="DuruSaat.Tests"/>
   </ItemGroup>
 </Project>

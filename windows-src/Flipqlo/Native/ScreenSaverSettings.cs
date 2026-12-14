@@ -7,7 +7,24 @@ using Microsoft.Win32;
 
 namespace Flipqlo.Native;
 
-internal static class ScreenSaverSettings
+internal sealed record SaverSelection(string? Path, bool Expandable = false);
+
+internal sealed record SaverState(string? LocalPath, SaverSelection Selection, bool Active,
+    int TimeoutSeconds, bool IsTimeoutManaged = false, bool IsSelectionManaged = false)
+{
+    internal bool Selected => LocalPath != null && ScreenSaverSettings.PathsMatch(LocalPath, Selection.Path);
+    internal bool IsEnabled => Selected && Active && TimeoutSeconds > 0;
+}
+
+internal interface IScreenSaverSystem
+{
+    SaverState Read();
+    void Select(SaverSelection selection);
+    void SetSeconds(int seconds);
+    void SetRunning(bool active);
+}
+
+internal sealed class ScreenSaverSettings : IScreenSaverSystem
 {
     internal const int DefaultTimeoutSeconds = 300;
     internal const int MaxTimeoutMinutes = 1440;
@@ -25,10 +42,7 @@ internal static class ScreenSaverSettings
     private const uint SetActive = 0x0011;
     private const uint SaveAndNotify = 0x0003;
 
-    internal sealed record State(
-        string? LocalPath, bool IsEnabled, int TimeoutSeconds, bool IsTimeoutManaged, bool IsSelectionManaged);
-
-    internal static State Read()
+    public SaverState Read()
     {
         using var desktop = Registry.CurrentUser.OpenSubKey(DesktopKey);
         using var policy = Registry.CurrentUser.OpenSubKey(DesktopPolicyKey);
@@ -39,75 +53,29 @@ internal static class ScreenSaverSettings
         object? policyActive = policy?.GetValue(Active);
         object? policyTimeout = policy?.GetValue(Timeout);
         bool displayLocked = ReadInteger(displayPolicy?.GetValue("NoDispScrSavPage")) == 1;
-        string? selectedPath = policyExecutable as string ?? desktop?.GetValue(Executable) as string;
-
+        object? raw = policyExecutable ?? desktop?.GetValue(Executable, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (raw is not null and not string)
+            throw new InvalidOperationException("Windows ekran koruyucu yolu okunamadı.");
+        bool expandable = policyExecutable is null && raw != null && desktop!.GetValueKind(Executable) == RegistryValueKind.ExpandString;
         bool active = policyActive is null ? ReadParameter(GetActive) != 0 : ReadInteger(policyActive) == 1;
         int seconds = policyTimeout is null ? ReadParameter(GetTimeout) : ReadInteger(policyTimeout);
-        bool selected = localPath is not null && PathsMatch(localPath, selectedPath);
-        return new State(
-            localPath, selected && active && seconds > 0, seconds,
+        return new SaverState(localPath, new SaverSelection(raw as string, expandable), active, seconds,
             displayLocked || policyTimeout is not null,
             displayLocked || policyExecutable is not null || policyActive is not null || (policyTimeout is not null && seconds <= 0));
     }
 
-    internal static void SaveTimeout(int seconds)
+    public void Select(SaverSelection selection)
     {
-        if (seconds < 60 || seconds > MaxTimeoutMinutes * 60)
-            throw new ArgumentOutOfRangeException(nameof(seconds));
-        if (Read().IsTimeoutManaged)
-            throw new InvalidOperationException("Bekleme süresi Windows ilkesiyle yönetiliyor.");
-
-        WriteParameter(SetTimeout, seconds);
-    }
-
-    internal static void SetEnabled(bool enabled)
-    {
-        var state = Read();
-        if (state.IsSelectionManaged)
-            throw new InvalidOperationException("Ekran koruyucu Windows ilkesiyle yönetiliyor.");
-        if (state.LocalPath is null)
-            throw new InvalidOperationException("Flipqlo.scr dosyası bulunamadı.");
-
         using var desktop = Registry.CurrentUser.CreateSubKey(DesktopKey);
-        object? oldSelection = desktop.GetValue(Executable, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-        if (!enabled)
-        {
-            if (!PathsMatch(state.LocalPath, oldSelection as string))
-                throw new InvalidOperationException("Windows’ta başka bir ekran koruyucu seçili.");
-
-            WriteParameter(SetActive, 0);
-            return;
-        }
-
-        RegistryValueKind oldKind = oldSelection is null ? RegistryValueKind.Unknown : desktop.GetValueKind(Executable);
-        desktop.SetValue(Executable, state.LocalPath, RegistryValueKind.String);
-        bool initializedTimeout = false;
-        try
-        {
-            if (state.TimeoutSeconds <= 0)
-            {
-                WriteParameter(SetTimeout, DefaultTimeoutSeconds);
-                initializedTimeout = true;
-            }
-
-            WriteParameter(SetActive, 1);
-        }
-        catch (Win32Exception)
-        {
-            if (PathsMatch(state.LocalPath, desktop.GetValue(Executable) as string))
-            {
-                if (oldSelection is null)
-                    desktop.DeleteValue(Executable, throwOnMissingValue: false);
-                else
-                    desktop.SetValue(Executable, oldSelection, oldKind);
-            }
-
-            if (initializedTimeout && SystemParametersInfo(GetTimeout, 0, out int currentTimeout, 0)
-                && currentTimeout == DefaultTimeoutSeconds)
-                SystemParametersInfo(SetTimeout, state.TimeoutSeconds, IntPtr.Zero, SaveAndNotify);
-            throw;
-        }
+        if (selection.Path == null)
+            desktop.DeleteValue(Executable, throwOnMissingValue: false);
+        else
+            desktop.SetValue(Executable, selection.Path,
+                selection.Expandable ? RegistryValueKind.ExpandString : RegistryValueKind.String);
     }
+
+    public void SetSeconds(int seconds) => WriteParameter(SetTimeout, seconds);
+    public void SetRunning(bool active) => WriteParameter(SetActive, active ? 1 : 0);
 
     private static string? FindLocalScreenSaver()
     {
@@ -126,7 +94,7 @@ internal static class ScreenSaverSettings
         return File.Exists(sibling) ? sibling : null;
     }
 
-    private static bool PathsMatch(string localPath, string? candidate)
+    internal static bool PathsMatch(string localPath, string? candidate)
     {
         if (string.IsNullOrWhiteSpace(candidate))
             return false;

@@ -1,0 +1,38 @@
+PASS 5 -> 15 minutes + seconds via Enable only
+PASS inactive Apply keeps the other saver at 10 min, enable 3 min then restore
+PASS invalid timeout [] blocks Apply and Enable
+PASS invalid timeout [  ] blocks Apply and Enable
+PASS invalid timeout [0] blocks Apply and Enable
+PASS invalid timeout [-1] blocks Apply and Enable
+PASS invalid timeout [1441] blocks Apply and Enable
+PASS invalid timeout [1,5] blocks Apply and Enable
+PASS invalid timeout [2.5] blocks Apply and Enable
+PASS invalid timeout [abc] blocks Apply and Enable
+PASS invalid timeout [9999999999999] blocks Apply and Enable
+PASS minute boundary 1
+PASS minute boundary 1440
+PASS preserve 90 seconds, change date format, do not touch Windows
+PASS startup with zero timeout, restore disabled state on uninstall
+PASS uninstall after user selected a third saver
+PASS external timeout and activation flag preserved on uninstall
+PASS new Windows timeout supersedes older baseline
+PASS v1.0.0 upgrade, no unknown predecessor invented
+PASS stale panel cannot take over another saver
+PASS policy controlled timeout is never set
+PASS managed selection and missing binary
+PASS activation failure: save
+PASS activation failure: backup
+PASS activation failure: select
+PASS activation failure: seconds
+PASS activation failure: active
+PASS activation failure: ignored
+PASS unreadable storage blocks overwriting preferences
+PASS failed restore retains undo data to retry
+PASS clock at midnight, then a jump to 09:37
+PASS stale profile cannot overwrite another panel
+PASS pending changes clear when edits are reverted
+PASS Turkish caption formats across midnight
+PASS isolated registry: migration and per-copy restore
+PASS render WPF panel
+PASS preview ignores wheel, full screen exits on wheel
+37 passed, 0 failed

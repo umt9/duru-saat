@@ -11,6 +11,19 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--restore-on-uninstall")
+        {
+            try
+            {
+                new SaverController(new ScreenSaverSettings(), new ProfileStore()).Restore(uninstall: true);
+            }
+            catch (Exception error) when (SettingsErrors.Expected(error))
+            {
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
+
         Win32.SetProcessDPIAware();
 
         var app = new Application();

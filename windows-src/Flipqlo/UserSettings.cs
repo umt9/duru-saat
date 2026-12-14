@@ -1,5 +1,7 @@
 using System;
+using System.Text.Json.Serialization;
 using Microsoft.Win32;
+using Flipqlo.Native;
 
 namespace Flipqlo;
 
@@ -10,77 +12,46 @@ public enum StudyDateFormat
     Numeric
 }
 
-public sealed class UserSettings
+public sealed record UserSettings
 {
-    private const string RegistryPath = @"SOFTWARE\Flipqlo";
+    public int? TimeoutSeconds { get; init; }
 
-    public bool Use24Hour { get; set; } = true;
-    public bool ShowSeconds { get; set; } = false;
-    public bool ShowDate { get; set; } = false;
-    public StudyDateFormat DateFormat { get; set; } = StudyDateFormat.LongDate;
-    public bool PrimaryScreenOnly { get; set; } = false;
+    public bool Use24Hour { get; init; } = true;
+    public bool ShowSeconds { get; init; } = false;
+    public bool ShowDate { get; init; } = false;
+    public StudyDateFormat DateFormat { get; init; } = StudyDateFormat.LongDate;
+    public bool PrimaryScreenOnly { get; init; } = false;
 
     // Scale factors: 50–200 stored as int (percent), exposed as double 0.5–2.0
-    public int HorizontalScalePct { get; set; } = 100;
-    public int VerticalScalePct { get; set; } = 100;
-    public int OverallScalePct { get; set; } = 100;
+    public int HorizontalScalePct { get; init; } = 100;
+    public int VerticalScalePct { get; init; } = 100;
+    public int OverallScalePct { get; init; } = 100;
 
-    public double HorizontalScale => HorizontalScalePct / 100.0;
-    public double VerticalScale => VerticalScalePct / 100.0;
-    public double OverallScale => OverallScalePct / 100.0;
+    [JsonIgnore] public double HorizontalScale => HorizontalScalePct / 100.0;
+    [JsonIgnore] public double VerticalScale => VerticalScalePct / 100.0;
+    [JsonIgnore] public double OverallScale => OverallScalePct / 100.0;
 
-    public void Save()
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(RegistryPath);
-        key.SetValue("Use24Hour", Use24Hour ? 1 : 0, RegistryValueKind.DWord);
-        key.SetValue("ShowSeconds", ShowSeconds ? 1 : 0, RegistryValueKind.DWord);
-        key.SetValue("ShowDate", ShowDate ? 1 : 0, RegistryValueKind.DWord);
-        key.SetValue("DateFormat", (int)DateFormat, RegistryValueKind.DWord);
-        key.SetValue("PrimaryScreenOnly", PrimaryScreenOnly ? 1 : 0, RegistryValueKind.DWord);
-        key.SetValue("HorizontalScalePct", HorizontalScalePct, RegistryValueKind.DWord);
-        key.SetValue("VerticalScalePct", VerticalScalePct, RegistryValueKind.DWord);
-        key.SetValue("OverallScalePct", OverallScalePct, RegistryValueKind.DWord);
-    }
-
+    // Rendering should remain available even when the user's profile cannot be read.
     public static UserSettings Load()
     {
-        var settings = new UserSettings();
-
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
-            if (key != null)
-            {
-                settings.Use24Hour = ReadBool(key, "Use24Hour", true);
-                settings.ShowSeconds = ReadBool(key, "ShowSeconds", false);
-                settings.ShowDate = ReadBool(key, "ShowDate", false);
-                if (key.GetValue("DateFormat") is int dateFormat && Enum.IsDefined((StudyDateFormat)dateFormat))
-                    settings.DateFormat = (StudyDateFormat)dateFormat;
-                settings.PrimaryScreenOnly = ReadBool(key, "PrimaryScreenOnly", false);
-                settings.HorizontalScalePct = ReadInt(key, "HorizontalScalePct", 100);
-                settings.VerticalScalePct = ReadInt(key, "VerticalScalePct", 100);
-                settings.OverallScalePct = ReadInt(key, "OverallScalePct", 100);
-            }
-        }
-        catch
-        {
-            // Return defaults on any registry error
-        }
-
-        return settings;
+        try { return new ProfileStore().Load(); }
+        catch (Exception ex) when (SettingsErrors.Expected(ex)) { return new(); }
     }
 
-    private static bool ReadBool(RegistryKey key, string name, bool defaultValue)
+    internal static UserSettings FromLegacy(RegistryKey key)
     {
-        var val = key.GetValue(name);
-        if (val is int i) return i != 0;
-        return defaultValue;
-    }
-
-    private static int ReadInt(RegistryKey key, string name, int defaultValue)
-    {
-        var val = key.GetValue(name);
-        if (val is int i) return Math.Clamp(i, 50, 200);
-        return defaultValue;
+        int Read(string name, int fallback) => key.GetValue(name) is int n ? n : fallback;
+        var format = (StudyDateFormat)Read("DateFormat", 0);
+        return new UserSettings
+        {
+            Use24Hour = Read("Use24Hour", 1) != 0,
+            ShowSeconds = Read("ShowSeconds", 0) != 0,
+            ShowDate = Read("ShowDate", 0) != 0,
+            DateFormat = Enum.IsDefined(format) ? format : StudyDateFormat.LongDate,
+            PrimaryScreenOnly = Read("PrimaryScreenOnly", 0) != 0,
+            HorizontalScalePct = Math.Clamp(Read("HorizontalScalePct", 100), 50, 200),
+            VerticalScalePct = Math.Clamp(Read("VerticalScalePct", 100), 50, 200),
+            OverallScalePct = Math.Clamp(Read("OverallScalePct", 100), 50, 200)
+        };
     }
 }

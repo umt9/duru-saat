@@ -28,6 +28,7 @@ public partial class ScreensaverWindow : Window
 
             MouseMove += OnMouseMove;
             MouseDown += OnInputExit;
+            MouseWheel += OnInputExit;
             KeyDown += OnInputExit;
         }
     }

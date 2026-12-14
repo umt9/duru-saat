@@ -1,7 +1,7 @@
 <Window x:Class="Flipqlo.ScreensaverWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Flipqlo"
+        Title="Duru Saat"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"

@@ -9,6 +9,7 @@
 AppId=DuruSaat.Windows.Screensaver
 AppName=Duru Saat
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
 AppPublisher=Duru Saat
 AppPublisherURL=https://github.com/umt9/duru-saat
 DefaultDirName={localappdata}\Duru Saat
@@ -59,19 +60,34 @@ function SystemParametersInfo(Action, Parameter: Cardinal; Data: LongWord; Flags
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Selected: String;
+  ResultCode: Integer;
 begin
   if CurUninstallStep <> usUninstall then
     Exit;
 
+  { Restore with the same ownership and timeout checks as the settings panel. }
+  if Exec(ExpandConstant('{app}\Duru Saat Ayarlari.exe'), '--restore-on-uninstall',
+          ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    if ResultCode = 0 then
+      Exit;
+
+  { Damaged installation. Only remove this exact path, never another saver. }
+  Log('Duru Saat settings helper unavailable. Checking the selected path.');
   if not RegQueryStringValue(HKCU, DesktopKey, SelectedSaver, Selected) then
     Exit;
 
   if CompareText(Selected, ExpandConstant('{app}\Flipqlo.scr')) <> 0 then
     Exit;
 
-  if not (RegValueExists(HKCU, PolicyKey, SelectedSaver) or
-          RegValueExists(HKCU, PolicyKey, ScreenSaveActive)) then
-    SystemParametersInfo(SetScreenSaverActive, 0, 0, SaveAndNotify);
+  if RegValueExists(HKCU, PolicyKey, SelectedSaver) or
+     RegValueExists(HKCU, PolicyKey, ScreenSaveActive) or
+     RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Policies\System',
+                    'NoDispScrSavPage') then
+    Exit;
 
+  SystemParametersInfo(SetScreenSaverActive, 0, 0, SaveAndNotify);
   RegDeleteValue(HKCU, DesktopKey, SelectedSaver);
+  if not UninstallSilent then
+    MsgBox('Önceki ekran koruyucu geri yüklenemedi. Windows ayarlarını kontrol et.',
+           mbInformation, MB_OK);
 end;

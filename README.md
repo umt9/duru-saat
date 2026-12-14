@@ -2,17 +2,27 @@
 
 Duru Saat, ders çalışırken saati uzaktan görebilmen için tasarlanmış sade bir flip saat. Windows’ta ekran koruyucu, Android’de ise yatay kullanıma uygun bir masa saati olarak çalışır. Siyah zeminde saat ve dakika görünür. Saniyeyi ve tarihi istersen açabilirsin.
 
-## Windows · İndir ve kur
+## Windows v1.0.1 · İndir ve kur
 
-[Güncel Windows x64 sürümünü indir](https://github.com/umt9/duru-saat/releases/latest)
+[**Windows x64 kurulum dosyasını indir**](https://github.com/umt9/duru-saat/releases/download/v1.0.1/Duru-Saat-Kurulum-x64.exe) · [Taşınabilir ZIP](https://github.com/umt9/duru-saat/releases/download/v1.0.1/Duru-Saat-Windows-x64.zip) · [Sürüm notları](https://github.com/umt9/duru-saat/releases/tag/v1.0.1)
 
-1. **Duru-Saat-Kurulum-x64.exe** dosyasını çalıştır.
+1. Ayarlar paneli açıksa kapat ve **Duru-Saat-Kurulum-x64.exe** dosyasını çalıştır.
 2. Başlat menüsünden **Duru Saat Ayarları**’nı aç.
-3. **Etkinleştir**’e bas. Bekleme süresini panelden değiştirebilirsin.
+3. Bekleme süresini ve görünümü seç. Duru Saat devre dışıysa **Etkinleştir**, zaten etkinse **Uygula** düğmesine bas.
 
-Kurulum mevcut Windows kullanıcı hesabına yapılır. Kaldırmak için **Ayarlar → Uygulamalar → Yüklü uygulamalar → Duru Saat** yolunu kullan.
+Kurulum yalnızca mevcut Windows kullanıcı hesabına yapılır. Kaldırmak için **Ayarlar → Uygulamalar → Yüklü uygulamalar → Duru Saat** yolunu kullan.
 
-Elle kurulum için aynı sürüm sayfasındaki **Duru-Saat-Windows-x64.zip** dosyasını seç. ZIP’in tamamını tek bir klasöre çıkar, **Duru Saat Ayarlari.exe**’yi aç ve **Etkinleştir**’e bas. Otomatik açılma etkinse klasörü taşımadan veya silmeden önce panelden devre dışı bırak.
+**Taşınabilir kullanım** için ZIP’in tamamını kalıcı bir klasöre çıkar ve **Duru Saat Ayarlari.exe**’yi aç. Klasörü taşımadan veya silmeden önce otomatik açılmayı devre dışı bırak. Kurulum dosyası ve ZIP aynı uygulamayı içerir.
+
+## v1.0.1 ile neler değişti?
+
+- **Etkinleştir** paneldeki görünüm ve süreyi birlikte kaydeder. **Uygula**, Duru Saat devre dışıyken yalnızca Duru Saat tercihlerini günceller.
+- Yeni süre 1–1440 tam dakika olmalıdır. Windows’tan gelen 90 saniye gibi değerler, yalnızca saat görünümü değiştiğinde olduğu gibi kalır.
+- İlk açılışta varsa önceki Flipqlo tercihleri Duru Saat’e kopyalanır. Eski kayıt korunur.
+- Duru Saat etkinleştirilirken önceki seçim ve süre saklanır. Devre dışı bırakma ve kaldırma işlemleri sonradan değiştirdiğin Windows ayarlarını korur. v1.0.0’dan zaten etkin olarak geçildiğinde eski ekran koruyucu bilinmiyorsa yeni bir seçim yapılmaz.
+- Fare tekerleği tam ekran saatten çıkar. Windows'un küçük önizlemesini kapatmaz.
+
+[Test sonuçları ve SHA-256 değerleri](docs/v1.0.1-testler.md)
 
 ## Android · Deneme APK’sı
 
@@ -37,6 +47,10 @@ Windows x64, .NET 10 SDK ve Inno Setup 6.7 gerekir. Depo kökünde PowerShell’
 ```
 
 Kurulum dosyası ve elle kurulum ZIP’i `artifacts` klasörüne yazılır.
+
+### Yerel testler
+
+Windows ve .NET 10 SDK ile depo kökünden `dotnet run --project tests/DuruSaat.Tests.csproj -c Release` komutunu çalıştır. Testler gerçek WPF panelini kullanır. Windows ekran koruyucu işlemleri test içinde taklit edilir. İsteğe bağlı `-- --registry --render panel.png` parametreleri, iki rastgele geçici kayıt defteri anahtarında aktarımı sınar ve örnek panel görüntüsü oluşturur. Testler kişisel ekran koruyucu ayarlarını değiştirmez.
 
 ## Kaynak ve lisans
 

@@ -153,23 +153,21 @@ public sealed class FlipClockRenderer : FrameworkElement
             DrawCaption(dc, width, y + cardHeight + Math.Max(6, cardHeight * 0.14), cardHeight, dpi);
     }
 
+    internal static string FormatDate(DateTime time, StudyDateFormat style) =>
+        time.ToString(style switch
+        {
+            StudyDateFormat.DayAndWeekday => "d MMMM dddd",
+            StudyDateFormat.Numeric => "dd.MM.yyyy",
+            _ => "d MMMM yyyy"
+        }, DateCulture);
+
     private void DrawCaption(DrawingContext dc, double width, double y, double cardHeight, double dpi)
     {
         double size = Math.Min(30, Math.Min(width * 0.03, Math.Max(10, cardHeight * 0.084)));
         if (size < 8)
             return;
 
-        string caption = string.Empty;
-        if (_settings.ShowDate)
-        {
-            string format = _settings.DateFormat switch
-            {
-                StudyDateFormat.DayAndWeekday => "d MMMM dddd",
-                StudyDateFormat.Numeric => "dd.MM.yyyy",
-                _ => "d MMMM yyyy"
-            };
-            caption = _displayTime.ToString(format, DateCulture);
-        }
+        string caption = _settings.ShowDate ? FormatDate(_displayTime, _settings.DateFormat) : string.Empty;
 
         if (!_settings.Use24Hour)
         {
