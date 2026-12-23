@@ -13,10 +13,13 @@ public partial class ScreensaverWindow : Window
     private const double MouseMoveThreshold = 10.0;
 
     public ScreensaverWindow(UserSettings settings, bool isPreview = false)
+        : this(settings, isPreview, null) { }
+
+    internal ScreensaverWindow(UserSettings settings, bool isPreview, Engine.StudyCounter? counter)
     {
         InitializeComponent();
 
-        Content = new FlipClockRenderer(settings);
+        Content = new FlipClockRenderer(settings, counter);
 
         if (!isPreview)
         {
@@ -26,10 +29,20 @@ public partial class ScreensaverWindow : Window
             Topmost = true;
             ShowInTaskbar = false;
 
-            MouseMove += OnMouseMove;
+            if (counter == null) MouseMove += OnMouseMove;
             MouseDown += OnInputExit;
             MouseWheel += OnInputExit;
-            KeyDown += OnInputExit;
+            KeyDown += (_, e) =>
+            {
+                if (counter == null || e.Key == Key.Escape) CloseAll();
+                else if (e.Key == Key.Space)
+                {
+                    e.Handled = true;
+                    if (e.IsRepeat) return;
+                    if (counter.Running) counter.Pause();
+                    else counter.Start();
+                }
+            };
         }
     }
 
@@ -68,6 +81,7 @@ public partial class ScreensaverWindow : Window
 
     private void CloseAll()
     {
-        Application.Current.Shutdown();
+        if (Owner != null) Close();
+        else Application.Current.Shutdown();
     }
 }

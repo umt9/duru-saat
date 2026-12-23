@@ -267,6 +267,145 @@ internal static class Program
             Expect(FlipClockRenderer.FormatDate(day, StudyDateFormat.LongDate) == "4 Aralık 2026");
             Expect(FlipClockRenderer.FormatDate(day.AddDays(1), StudyDateFormat.DayAndWeekday) == "5 Aralık Cumartesi");
         });
+        Test("manual launch uses preview without saving or activating", f =>
+        {
+            var w = f.Open();
+            Expect(w.ClockSize.SelectedIndex == 1 && w.StudyTime.SelectedIndex == 0);
+            int calls = 0;
+            int[] durations = { 0, 30, 60, 90, -1 };
+            w.ClockSize.SelectedIndex = 2;
+            w.ShowDate.IsChecked = w.ShowSeconds.IsChecked = true;
+            w.IdleMinutes.Text = "12";
+            w.LaunchClock = (panel, settings, minutes, counter) =>
+            {
+                Expect(counter == null);
+                Expect(panel == w && minutes == durations[calls++]);
+                Expect(settings.OverallScalePct == 125 && settings.ShowSeconds && settings.ShowDate);
+            };
+            for (int i = 0; i < durations.Length; i++)
+            {
+                w.StudyTime.SelectedIndex = i;
+                Click(w.StartNow);
+            }
+            Expect(calls == 5 && f.Writes == 0 && !f.State.IsEnabled && f.Preferences == new UserSettings());
+        });
+        Test("clock size persistence and preview", f =>
+        {
+            var w = f.Open();
+            foreach (var index in new[] { 0, 2, 1 })
+            {
+                var old = w.PreviewHost.Child;
+                w.ClockSize.SelectedIndex = index;
+                Expect(old != w.PreviewHost.Child);
+                Click(w.ApplySettings);
+                Expect(f.Preferences.OverallScalePct == 75 + index * 25);
+                Expect(f.Open().ClockSize.SelectedIndex == index && f.Writes == 0);
+            }
+        });
+        Test("manual power request and idempotent release", f =>
+        {
+            var flags = new List<uint>();
+            uint Capture(uint state) { flags.Add(state); return 0x80000000; }
+            using (new StudySession(0, Capture)) { }
+            Expect(flags.Count == 0);
+            foreach (int minutes in new[] { 30, 60, 90, -1 })
+            {
+                flags.Clear();
+                using (var session = new StudySession(minutes, Capture)) session.Dispose();
+                Expect(flags.SequenceEqual(new uint[] { 0x80000003, 0x80000000 }));
+            }
+        });
+        Test("study counters exclude pauses, finish once and reset", f =>
+        {
+            var now = TimeSpan.Zero;
+            var timer = new StudyCounter(1500, () => now);
+            var watch = new StudyCounter(0, () => now);
+            int alerts = 0;
+            timer.Completed += () => alerts++;
+            timer.Start();
+            watch.Start();
+            now = TimeSpan.FromMinutes(10);
+            timer.Pause();
+            watch.Pause();
+            now += TimeSpan.FromMinutes(5);
+            Expect(timer.ReadSeconds() == 900 && watch.ReadSeconds() == 600);
+            timer.Start();
+            watch.Start();
+            now += TimeSpan.FromMilliseconds(899999);
+            Expect(timer.ReadSeconds() == 1 && alerts == 0);
+            now += TimeSpan.FromSeconds(3);
+            Expect(timer.ReadSeconds() == 0 && timer.Finished && !timer.Running);
+            timer.Start();
+            Expect(timer.ReadSeconds() == 0 && alerts == 1 && watch.ReadSeconds() == 1502);
+            timer.Reset(2700);
+            Expect(timer.ReadSeconds() == 2700 && !timer.Started && !timer.Finished);
+        });
+        Test("duration digits change layout in both directions", f =>
+        {
+            var engine = new ClockEngine();
+            engine.TickDuration(3599);
+            Expect(engine.CurrentDigits.SequenceEqual(new[] {5,9,5,9}));
+            engine.TickDuration(3600);
+            Expect(engine.CurrentDigits.SequenceEqual(new[] {0,1,0,0,0,0}));
+            engine.TickDuration(0);
+            Expect(engine.CurrentDigits.SequenceEqual(new int[4]));
+        });
+        Test("timer presets, custom limits, fullscreen return, pause and reset confirmation", f =>
+        {
+            var w = f.Open();
+            w.TimerMode.IsChecked = true;
+            Expect(w.Countdown.ReadSeconds() == 1500);
+            w.Duration.SelectedIndex = 1;
+            Expect(w.Countdown.ReadSeconds() == 2700);
+            w.Duration.SelectedIndex = 2;
+            Expect(w.Countdown.ReadSeconds() == 3600);
+            w.Duration.SelectedIndex = 3;
+            foreach (var value in new[] { "0", "", "1441", "x" })
+            {
+                w.CustomMinutes.Text = value;
+                Expect(!w.StartNow.IsEnabled);
+            }
+            w.CustomMinutes.Text = "17";
+            Expect(w.StartNow.IsEnabled && w.Countdown.ReadSeconds() == 1020);
+            StudyCounter? launched = null;
+            w.LaunchClock = (_, _, _, counter) => launched = counter;
+            Click(w.StartNow);
+            Expect(launched == w.Countdown && w.Countdown.Running && !w.Duration.IsEnabled);
+            Click(w.PauseCounter);
+            Expect(!w.Countdown.Running);
+            w.ConfirmReset = () => false;
+            Click(w.ResetCounter);
+            Expect(w.Countdown.Started);
+            Click(w.PauseCounter);
+            Expect(w.Countdown.Running);
+            w.WatchMode.IsChecked = true;
+            Click(w.StartNow);
+            Expect(!w.Countdown.Running && launched == w.StopwatchCounter && w.StopwatchCounter.Running);
+            w.TimerMode.IsChecked = true;
+            w.ConfirmReset = () => true;
+            Click(w.ResetCounter);
+            Expect(!w.Countdown.Started && w.Duration.IsEnabled && !w.StopwatchCounter.Running);
+        });
+        Test("fullscreen Space toggles, Escape returns without stopping the timer", f =>
+        {
+            var panel = f.Open();
+            var handle = new System.Windows.Interop.WindowInteropHelper(panel).EnsureHandle();
+            var source = System.Windows.Interop.HwndSource.FromHwnd(handle)!;
+            var counter = new StudyCounter(60);
+            counter.Start();
+            var screen = new ScreensaverWindow(new UserSettings(), false, counter) { Owner = panel };
+            bool closed = false;
+            screen.Closed += (_, _) => closed = true;
+            void Press(Key key) => screen.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source,
+                Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent });
+            Press(Key.Space);
+            Expect(!counter.Running && !closed);
+            Press(Key.Space);
+            Expect(counter.Running && !closed);
+            Press(Key.Escape);
+            Expect(closed && counter.Running);
+            panel.Close();
+        });
         if (args.Contains("--registry")) Test("isolated registry: migration and per-copy restore", CheckRegistry);
         if (Array.IndexOf(args, "--render") is int i && i >= 0)
             Test("render WPF panel", f => Render(f, args[i + 1]));
@@ -337,9 +476,21 @@ internal static class Program
     private static void Render(Fixture f, string filename)
     {
         var w = f.Open();
+        w.StudyTime.SelectedIndex = 2;
+        w.ClockSize.SelectedIndex = 2;
         w.IdleMinutes.Text = "15";
         w.ShowSeconds.IsChecked = true;
         Click(w.ToggleScreenSaver);
+        WritePanel(w, filename);
+        w.TimerMode.IsChecked = true;
+        w.StudyTime.SelectedIndex = 1;
+        WritePanel(w, Path.ChangeExtension(filename, "timer.png"));
+        w.WatchMode.IsChecked = true;
+        WritePanel(w, Path.ChangeExtension(filename, "watch.png"));
+    }
+
+    private static void WritePanel(ConfigWindow w, string filename)
+    {
         var visual = (FrameworkElement)w.Content;
         var size = new Size(w.Width, w.Height);
         visual.Measure(size);

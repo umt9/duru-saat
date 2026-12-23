@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using Flipqlo.Native;
 using Flipqlo.Rendering;
+using Flipqlo.Engine;
 
 namespace Flipqlo;
 
@@ -45,9 +46,22 @@ public partial class ConfigWindow : Window
         }
 
         ShowSeconds.IsChecked = _saved.ShowSeconds;
+        foreach (var label in new[] { "Küçük", "Normal", "Büyük" }) ClockSize.Items.Add(label);
+        ClockSize.SelectedIndex = _saved.OverallScalePct switch { 75 => 0, 100 => 1, 125 => 2, _ => -1 };
+        if (ClockSize.SelectedIndex < 0)
+        {
+            ClockSize.Items.Add($"Özel (%{_saved.OverallScalePct})");
+            ClockSize.SelectedIndex = 3;
+        }
         ShowDate.IsChecked = _saved.ShowDate;
         DateFormat.SelectedIndex = (int)_saved.DateFormat;
         _initialized = true;
+        Countdown.Completed += () =>
+        {
+            if (Chime.IsChecked == true) System.Media.SystemSounds.Asterisk.Play();
+            UpdateCounterControls();
+        };
+        StopwatchCounter.Completed += UpdateCounterControls;
         RefreshPreview();
         RefreshWindowsState(reset: true);
     }
@@ -82,15 +96,105 @@ public partial class ConfigWindow : Window
     {
         var settings = ReadClockSettings();
         DateFormat.IsEnabled = settings.ShowDate;
-        PreviewHost.Child = new FlipClockRenderer(settings);
+        PreviewHost.Child = new FlipClockRenderer(settings, _counter);
     }
 
     private UserSettings ReadClockSettings() => _saved with
     {
+        OverallScalePct = ClockSize.SelectedIndex switch { 0 => 75, 1 => 100, 2 => 125, _ => _saved.OverallScalePct },
         ShowSeconds = ShowSeconds.IsChecked == true,
         ShowDate = ShowDate.IsChecked == true,
         DateFormat = (StudyDateFormat)DateFormat.SelectedIndex
     };
+
+    internal StudyCounter Countdown { get; } = new(25 * 60);
+    internal StudyCounter StopwatchCounter { get; } = new();
+    private StudyCounter? _counter;
+    internal Action<Window, UserSettings, int, StudyCounter?> LaunchClock { get; set; } = StudySession.Start;
+
+    private void OnMode(object sender, RoutedEventArgs e)
+    {
+        if (!_initialized) return;
+        _counter?.Pause();
+        _counter = sender == TimerMode ? Countdown : sender == WatchMode ? StopwatchCounter : null;
+        ClockOptions.Visibility = ToggleScreenSaver.Visibility = ApplySettings.Visibility =
+            _counter == null ? Visibility.Visible : Visibility.Collapsed;
+        CounterOptions.Visibility = _counter == null ? Visibility.Collapsed : Visibility.Visible;
+        TimerOptions.Visibility = _counter == Countdown ? Visibility.Visible : Visibility.Collapsed;
+        StartNow.IsDefault = _counter != null;
+        ApplySettings.IsDefault = _counter == null;
+        UpdateCounterControls();
+        RefreshPreview();
+        UpdateFeedback();
+    }
+
+    private int SelectedMinutes()
+    {
+        if (Duration.SelectedIndex != 3)
+            return Duration.SelectedIndex switch { 0 => 25, 1 => 45, _ => 60 };
+        return int.TryParse(CustomMinutes.Text.Trim(), NumberStyles.None, Turkish, out var value)
+            && value is >= 1 and <= 1440 ? value : 0;
+    }
+
+    private void OnDuration(object sender, RoutedEventArgs e)
+    {
+        if (!_initialized || Countdown.Started) return;
+        CustomBox.Visibility = Duration.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+        int minutes = SelectedMinutes();
+        if (minutes > 0) Countdown.Reset(minutes * 60);
+        UpdateCounterControls();
+        RefreshPreview();
+    }
+
+    private void UpdateCounterControls()
+    {
+        bool invalid = _counter == Countdown && SelectedMinutes() == 0;
+        PreviewHost.Visibility = invalid ? Visibility.Hidden : Visibility.Visible;
+        StartNow.IsEnabled = !invalid && _counter?.Finished != true;
+        StartNow.Content = _counter == null ? "Şimdi başlat" : _counter.Started ? "Tam ekran" : "Başlat";
+        if (_counter == null) return;
+        Duration.IsEnabled = CustomMinutes.IsEnabled = !Countdown.Started;
+        PauseCounter.IsEnabled = _counter.Started && !_counter.Finished;
+        ResetCounter.IsEnabled = _counter.Started;
+        PauseCounter.Content = _counter.Running ? "Duraklat" : "Sürdür";
+        CounterStatus.Text = invalid ? "1–1440 dakika gir." : _counter.Finished ? "Süre doldu" :
+            _counter.Running ? "Çalışıyor" : _counter.Started ? "Duraklatıldı" : "Hazır";
+    }
+
+    private void OnPause(object sender, RoutedEventArgs e)
+    {
+        if (_counter == null) return;
+        if (_counter.Running) _counter.Pause();
+        else _counter.Start();
+        UpdateCounterControls();
+    }
+
+    internal Func<bool>? ConfirmReset { get; set; }
+    private void OnReset(object sender, RoutedEventArgs e)
+    {
+        if (_counter == null) return;
+        bool confirmed = ConfirmReset?.Invoke() ?? (MessageBox.Show(this, "Ölçüm sıfırlansın mı?",
+            "Duru Saat", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+        if (!confirmed) return;
+        _counter.Reset(_counter == Countdown ? SelectedMinutes() * 60 : 0);
+        UpdateCounterControls();
+        RefreshPreview();
+    }
+
+    private void OnStartNow(object sender, RoutedEventArgs e)
+    {
+        if (!_initialized) return;
+        int minutes = StudyTime.SelectedIndex switch { 1 => 30, 2 => 60, 3 => 90, 4 => -1, _ => 0 };
+        bool fresh = _counter is { Started: false };
+        if (fresh) _counter!.Start();
+        try { LaunchClock(this, ReadClockSettings(), minutes, _counter); }
+        catch (Exception ex) when (SettingsErrors.Expected(ex))
+        {
+            if (fresh) _counter!.Reset(_counter == Countdown ? SelectedMinutes() * 60 : 0);
+            ShowFeedback("Saat başlatılamadı. Ders modunu kapatıp tekrar dene.");
+        }
+        finally { UpdateCounterControls(); }
+    }
 
     private void OnApply(object sender, RoutedEventArgs e) => Save(activate: false);
 

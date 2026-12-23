@@ -24,12 +24,19 @@ public sealed class FlipClockRenderer : FrameworkElement
     private DateTime _displayTime;
     private bool _animating;
 
-    public FlipClockRenderer(UserSettings settings)
+    private readonly StudyCounter? _counter;
+    private bool UpdateDigits() => _counter == null
+        ? _clock.Tick(_displayTime) : _clock.TickDuration(_counter.ReadSeconds());
+
+    public FlipClockRenderer(UserSettings settings) : this(settings, null) { }
+
+    internal FlipClockRenderer(UserSettings settings, StudyCounter? counter)
     {
+        _counter = counter;
         _settings = settings;
         _displayTime = DateTime.Now;
         _clock = new ClockEngine { Use24Hour = settings.Use24Hour, ShowSeconds = settings.ShowSeconds };
-        _clock.Tick(_displayTime);
+        UpdateDigits();
 
         _timer = new DispatcherTimer(DispatcherPriority.Normal)
         {
@@ -39,7 +46,7 @@ public sealed class FlipClockRenderer : FrameworkElement
         Loaded += (_, _) =>
         {
             _displayTime = DateTime.Now;
-            _clock.Tick(_displayTime);
+            UpdateDigits();
             _timer.Start();
             InvalidateVisual();
         };
@@ -57,7 +64,15 @@ public sealed class FlipClockRenderer : FrameworkElement
         bool dateChanged = now.Date != _displayTime.Date;
         _displayTime = now;
 
-        if (_clock.Tick(now))
+        int oldCount = _clock.DigitCount;
+        bool changed = UpdateDigits();
+        if (oldCount != _clock.DigitCount)
+        {
+            Array.Clear(_flipStarted);
+            StopAnimation();
+            InvalidateVisual();
+        }
+        else if (changed)
         {
             long started = Stopwatch.GetTimestamp();
             for (int index = 0; index < _clock.DigitCount; index++)
@@ -123,7 +138,8 @@ public sealed class FlipClockRenderer : FrameworkElement
         double separatorWidth = cardHeight * 0.26;
         int groups = _clock.DigitCount / 2;
         double clockWidth = groups * (2 * cardWidth + digitGap) + (groups - 1) * separatorWidth;
-        double fit = Math.Min(1, Math.Min(width * 0.88 / clockWidth, height * 0.64 / cardHeight));
+        double widthLimit = _settings.OverallScalePct > 100 ? 0.96 : 0.88;
+        double fit = Math.Min(1, Math.Min(width * widthLimit / clockWidth, height * 0.64 / cardHeight));
         cardHeight *= fit;
         cardWidth *= fit;
         digitGap *= fit;
@@ -149,7 +165,7 @@ public sealed class FlipClockRenderer : FrameworkElement
             }
         }
 
-        if (_settings.ShowDate || !_settings.Use24Hour)
+        if (_counter == null && (_settings.ShowDate || !_settings.Use24Hour))
             DrawCaption(dc, width, y + cardHeight + Math.Max(6, cardHeight * 0.14), cardHeight, dpi);
     }
 

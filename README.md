@@ -2,9 +2,9 @@
 
 Duru Saat, ders çalışırken saati uzaktan görebilmen için tasarlanmış sade bir flip saat. Windows’ta ekran koruyucu, Android’de ise yatay kullanıma uygun bir masa saati olarak çalışır. Siyah zeminde saat ve dakika görünür. Saniyeyi ve tarihi istersen açabilirsin.
 
-## Windows v1.0.1 · İndir ve kur
+## Windows v1.1.0 · İndir ve kur
 
-[**Windows x64 kurulum dosyasını indir**](https://github.com/umt9/duru-saat/releases/download/v1.0.1/Duru-Saat-Kurulum-x64.exe) · [Taşınabilir ZIP](https://github.com/umt9/duru-saat/releases/download/v1.0.1/Duru-Saat-Windows-x64.zip) · [Sürüm notları](https://github.com/umt9/duru-saat/releases/tag/v1.0.1)
+[**Windows x64 kurulum dosyasını indir**](https://github.com/umt9/duru-saat/releases/download/v1.1.0/Duru-Saat-Kurulum-x64.exe) · [Taşınabilir ZIP](https://github.com/umt9/duru-saat/releases/download/v1.1.0/Duru-Saat-Windows-x64.zip) · [Sürüm notları](https://github.com/umt9/duru-saat/releases/tag/v1.1.0)
 
 1. Ayarlar paneli açıksa kapat ve **Duru-Saat-Kurulum-x64.exe** dosyasını çalıştır.
 2. Başlat menüsünden **Duru Saat Ayarları**’nı aç.
@@ -13,6 +13,18 @@ Duru Saat, ders çalışırken saati uzaktan görebilmen için tasarlanmış sad
 Kurulum yalnızca mevcut Windows kullanıcı hesabına yapılır. Kaldırmak için **Ayarlar → Uygulamalar → Yüklü uygulamalar → Duru Saat** yolunu kullan.
 
 **Taşınabilir kullanım** için ZIP’in tamamını kalıcı bir klasöre çıkar ve **Duru Saat Ayarlari.exe**’yi aç. Klasörü taşımadan veya silmeden önce otomatik açılmayı devre dışı bırak. Kurulum dosyası ve ZIP aynı uygulamayı içerir.
+
+## v1.1.0 ile ders çalışırken
+
+- **Zamanlayıcı** sekmesinde 25, 45 veya 60 dakika seç. **Özel süre** ile 1–1440 dakika girebilirsin. Geri sayım sıfırda durur. Ses varsayılan olarak kapalıdır. Açarsan süre dolduğunda bir kez Windows uyarı sesi çalar.
+- **Kronometre** geçen süreyi ölçer. Bir saatten itibaren saat hanesi de görünür. Üst sınır 99 saat 59 dakika 59 saniyedir.
+- **Başlat** ile tam ekrana geç. **Boşluk** ölçümü duraklatır veya sürdürür. **Esc** ile panele döndüğünde sayaç çalışmaya devam eder. Sekme değiştirirsen ölçüm duraklar. **Sıfırla** onay ister. Paneli kapattığında ölçüm sona erer.
+- **Ders modu** tam ekranda ekranı 30, 60 veya 90 dakika ya da çıkana kadar açık tutar. Bu süre sayaçtan bağımsızdır. Tam ekrandan çıkınca ekranı açık tutma isteği sona erer.
+- **Saat** sekmesinden boyutu değiştirip **Şimdi başlat** ile saati açabilirsin. Otomatik ekran koruyucu yalnızca saati gösterir.
+
+![25 dakikalık zamanlayıcı](docs/images/duru-saat-zamanlayici.png)
+
+[Windows test sonuçları](docs/v1.1.0-test-sonuclari.txt)
 
 ## v1.0.1 ile neler değişti?
 

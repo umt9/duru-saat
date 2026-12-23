@@ -62,12 +62,24 @@ public sealed class ClockEngine
         return _currentDigits[index] != _previousDigits[index];
     }
 
+    internal bool TickDuration(int seconds)
+    {
+        Array.Copy(_currentDigits, _previousDigits, 6);
+        ShowSeconds = seconds >= 3600;
+        int first = ShowSeconds ? seconds / 3600 : seconds / 60;
+        int second = ShowSeconds ? seconds / 60 % 60 : seconds % 60;
+        SetDigits(first, second, seconds % 60);
+        return !CurrentDigits.SequenceEqual(PreviousDigits);
+    }
+
     private void ForceUpdate(DateTime now)
     {
         int hour = Use24Hour ? now.Hour : (now.Hour % 12 == 0 ? 12 : now.Hour % 12);
-        int min = now.Minute;
-        int sec = now.Second;
+        SetDigits(hour, now.Minute, now.Second);
+    }
 
+    private void SetDigits(int hour, int min, int sec)
+    {
         _currentDigits[0] = hour / 10;
         _currentDigits[1] = hour % 10;
         _currentDigits[2] = min / 10;
