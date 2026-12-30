@@ -14,7 +14,7 @@ using static DuruSaat.Tests.Fixture;
 
 namespace DuruSaat.Tests;
 
-internal static class Program
+internal static partial class Program
 {
     private static int passed, failed;
 
@@ -406,6 +406,8 @@ internal static class Program
             Expect(closed && counter.Running);
             panel.Close();
         });
+        CheckDisplay();
+        CheckScreens();
         if (args.Contains("--registry")) Test("isolated registry: migration and per-copy restore", CheckRegistry);
         if (Array.IndexOf(args, "--render") is int i && i >= 0)
             Test("render WPF panel", f => Render(f, args[i + 1]));
@@ -458,6 +460,13 @@ internal static class Program
             Expect(store.Load() == settings);
             store.Save(settings with { TimeoutSeconds = 90, ShowDate = true });
             Expect(store.Load().TimeoutSeconds == 90 && store.Load().ShowDate);
+            destination.SetValue("Preferences", """{"Use24Hour":true,"ShowSeconds":true,"ShowDate":true,"DateFormat":1,"TimeoutSeconds":300,"OverallScalePct":125}""");
+            var previous = store.Load();
+            Expect(!previous.NightMode && !previous.PixelShift && previous.OverallScalePct == 125);
+            Expect(!previous.PrimaryScreenOnly && previous.FullScreenShortcut == 0);
+            var updated = previous with { NightMode = true, PixelShift = true, PrimaryScreenOnly = true, FullScreenShortcut = 8 };
+            store.Save(updated);
+            Expect(store.Load() == updated);
             Expect(source.GetValue("ShowDate") == null && source.GetValue("Preferences") == null);
             var backup = new RestorePoint(new SaverSelection(Other, true), true, 90, 600);
             store.SaveRestorePoint(Local, backup);
@@ -482,6 +491,13 @@ internal static class Program
         w.ShowSeconds.IsChecked = true;
         Click(w.ToggleScreenSaver);
         WritePanel(w, filename);
+        w.ShowDate.IsChecked = true;
+        w.DateFormat.SelectedIndex = 1;
+        w.NightMode.IsChecked = w.PixelShift.IsChecked = true;
+        w.ScreenChoice.SelectedIndex = 1;
+        w.ShortcutChoice.SelectedIndex = 8;
+        Click(w.ApplySettings);
+        WritePanel(w, Path.ChangeExtension(filename, "night.png"));
         w.TimerMode.IsChecked = true;
         w.StudyTime.SelectedIndex = 1;
         WritePanel(w, Path.ChangeExtension(filename, "timer.png"));

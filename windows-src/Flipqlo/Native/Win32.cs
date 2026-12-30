@@ -11,11 +11,19 @@ public static class Win32
     public const int WS_CHILD = 0x40000000;
     public const int WS_POPUP = unchecked((int)0x80000000);
     public const int WS_EX_TOOLWINDOW = 0x00000080;
-    private const int MONITOR_DEFAULTTOPRIMARY = 0x00000001;
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetProcessDPIAware();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+    public static void ConfigureDpi()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 15063) ||
+            !SetProcessDpiAwarenessContext(new IntPtr(-4))) // Per-monitor v2
+            SetProcessDPIAware();
+    }
 
     [DllImport("user32.dll")]
     public static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
@@ -59,9 +67,6 @@ public static class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
-
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
     {
@@ -69,13 +74,6 @@ public static class Win32
         public int Top;
         public int Right;
         public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT
-    {
-        public int X;
-        public int Y;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
@@ -99,14 +97,13 @@ public static class Win32
     public static List<ScreenInfo> GetAllScreens()
     {
         var screens = new List<ScreenInfo>();
-        var primaryMonitor = MonitorFromPoint(new POINT { X = 0, Y = 0 }, MONITOR_DEFAULTTOPRIMARY);
 
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero,
             (IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData) =>
             {
                 var info = new MONITORINFO();
                 info.cbSize = Marshal.SizeOf<MONITORINFO>();
-                GetMonitorInfo(hMonitor, ref info);
+                if (!GetMonitorInfo(hMonitor, ref info)) return true;
 
                 screens.Add(new ScreenInfo
                 {
@@ -114,7 +111,7 @@ public static class Win32
                     Top = info.rcMonitor.Top,
                     Width = info.rcMonitor.Right - info.rcMonitor.Left,
                     Height = info.rcMonitor.Bottom - info.rcMonitor.Top,
-                    IsPrimary = hMonitor == primaryMonitor
+                    IsPrimary = (info.dwFlags & 1) != 0
                 });
                 return true;
             }, IntPtr.Zero);

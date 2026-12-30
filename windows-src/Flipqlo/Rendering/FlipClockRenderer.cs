@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Flipqlo.Engine;
@@ -25,48 +26,130 @@ public sealed class FlipClockRenderer : FrameworkElement
     private bool _animating;
 
     private readonly StudyCounter? _counter;
-    private bool UpdateDigits() => _counter == null
-        ? _clock.Tick(_displayTime) : _clock.TickDuration(_counter.ReadSeconds());
+    private readonly TimeProvider _time;
+    private readonly bool _shiftEnabled;
+    private readonly Brush _digitBrush;
+    private readonly Brush _captionBrush;
+    private long _loadedAt;
+    private (int X, int Y) _shift;
+    private int _lastSeconds;
+    private HwndSource? _source;
+    private bool _attached, _suspended;
+    internal TimeSpan? NextUpdate => _timer.IsEnabled ? _timer.Interval : null;
 
     public FlipClockRenderer(UserSettings settings) : this(settings, null) { }
 
-    internal FlipClockRenderer(UserSettings settings, StudyCounter? counter)
+    internal FlipClockRenderer(UserSettings settings, StudyCounter? counter, bool fullScreen = false,
+        TimeProvider? timeProvider = null)
     {
         _counter = counter;
+        _time = timeProvider ?? TimeProvider.System;
         _settings = settings;
-        _displayTime = DateTime.Now;
+        _shiftEnabled = fullScreen && settings.PixelShift;
+        _digitBrush = settings.NightMode ? DesignTokens.NightDigit : DesignTokens.Digit;
+        _captionBrush = settings.NightMode ? DesignTokens.NightText : DesignTokens.MutedText;
         _clock = new ClockEngine { Use24Hour = settings.Use24Hour, ShowSeconds = settings.ShowSeconds };
-        UpdateDigits();
-
-        _timer = new DispatcherTimer(DispatcherPriority.Normal)
-        {
-            Interval = TimeSpan.FromMilliseconds(DesignTokens.TickIntervalMs)
-        };
+        _timer = new DispatcherTimer(DispatcherPriority.Normal);
         _timer.Tick += OnTimerTick;
+        Refresh(animate: false);
         Loaded += (_, _) =>
         {
-            _displayTime = DateTime.Now;
-            UpdateDigits();
-            _timer.Start();
-            InvalidateVisual();
+            if (_attached) return;
+            _attached = true;
+            _loadedAt = _time.GetTimestamp();
+            _source = PresentationSource.FromVisual(this) as HwndSource;
+            _source?.AddHook(OnWindowMessage);
+            if (_counter != null) _counter.StateChanged += Resync;
+            Resync();
         };
         Unloaded += (_, _) =>
         {
-            _timer.Stop();
-            Array.Clear(_flipStarted);
-            StopAnimation();
+            _attached = false;
+            if (_counter != null) _counter.StateChanged -= Resync;
+            if (_source is { IsDisposed: false }) _source.RemoveHook(OnWindowMessage);
+            _source = null;
+            StopUpdates();
         };
+    }
+
+    internal void SetSuspended(bool suspended)
+    {
+        _suspended = suspended;
+        if (suspended) StopUpdates();
+        else Resync();
+    }
+
+    private void StopUpdates()
+    {
+        _timer.Stop();
+        Array.Clear(_flipStarted);
+        StopAnimation();
+    }
+
+    private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int TimeChange = 0x001E, SettingChange = 0x001A, PowerBroadcast = 0x0218;
+        const int ResumeSuspend = 7, ResumeAutomatic = 18;
+        if (message is TimeChange or SettingChange ||
+            (message == PowerBroadcast && (int)wParam is ResumeSuspend or ResumeAutomatic))
+            Resync();
+        return IntPtr.Zero;
+    }
+
+    private void Resync()
+    {
+        if (_attached && !_suspended) Refresh(animate: false);
     }
 
     private void OnTimerTick(object? sender, EventArgs e)
     {
-        DateTime now = DateTime.Now;
-        bool dateChanged = now.Date != _displayTime.Date;
-        _displayTime = now;
+        if (_attached && !_suspended) Refresh(animate: true);
+    }
 
+    private void Schedule(TimeSpan? delay)
+    {
+        if (!_attached || _suspended) return;
+        if (_shiftEnabled)
+        {
+            var elapsed = _time.GetElapsedTime(_loadedAt);
+            var position = DisplayTiming.ShiftAt(elapsed);
+            if (position != _shift) InvalidateVisual();
+            _shift = position;
+            var nextShift = DisplayTiming.UntilShift(elapsed);
+            if (delay == null || nextShift < delay) delay = nextShift;
+        }
+        if (delay == null) return;
+        // The dispatcher can wake a few milliseconds before the digit changes.
+        // Allow one timer quantum. Recomputing each boundary prevents accumulated drift.
+        const int marginMs = 16;
+        _timer.Interval = TimeSpan.FromMilliseconds(Math.Ceiling(delay.Value.TotalMilliseconds) + marginMs);
+        _timer.Start();
+    }
+
+    private void Refresh(bool animate)
+    {
+        _timer.Stop();
         int oldCount = _clock.DigitCount;
-        bool changed = UpdateDigits();
-        if (oldCount != _clock.DigitCount)
+        bool changed;
+        TimeSpan? delay;
+        if (_counter == null)
+        {
+            DateTime now = _time.GetLocalNow().DateTime;
+            animate &= DisplayTiming.IsNextUnit(_displayTime, now, _settings.ShowSeconds);
+            changed = _clock.Tick(now);
+            delay = DisplayTiming.UntilClockChange(now, _settings.ShowSeconds);
+            _displayTime = now;
+        }
+        else
+        {
+            int seconds = _counter.ReadSeconds(out delay);
+            animate &= Math.Abs(_lastSeconds - seconds) == 1;
+            changed = _clock.TickDuration(seconds);
+            _lastSeconds = seconds;
+        }
+        Schedule(delay);
+
+        if (!animate || oldCount != _clock.DigitCount)
         {
             Array.Clear(_flipStarted);
             StopAnimation();
@@ -90,14 +173,11 @@ public sealed class FlipClockRenderer : FrameworkElement
                 CompositionTarget.Rendering += OnFrame;
             }
         }
-        else if (dateChanged && _settings.ShowDate)
-        {
-            InvalidateVisual();
-        }
     }
 
     private void StopAnimation()
     {
+        if (!_animating) return;
         CompositionTarget.Rendering -= OnFrame;
         _animating = false;
     }
@@ -148,7 +228,11 @@ public sealed class FlipClockRenderer : FrameworkElement
 
         double x = (width - clockWidth) / 2;
         double y = (height - cardHeight) / 2;
-        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var scale = VisualTreeHelper.GetDpi(this);
+        double dpi = scale.PixelsPerDip;
+        bool translate = _shift != default && width >= 320 && height >= 240;
+        if (translate)
+            dc.PushTransform(new TranslateTransform(_shift.X / scale.DpiScaleX, _shift.Y / scale.DpiScaleY));
         for (int group = 0; group < groups; group++)
         {
             DrawCard(dc, new Rect(x, y, cardWidth, cardHeight), group * 2, dpi);
@@ -159,14 +243,15 @@ public sealed class FlipClockRenderer : FrameworkElement
             {
                 double cx = x + separatorWidth / 2;
                 double radius = Math.Min(cardHeight * 0.023, separatorWidth * 0.17);
-                dc.DrawEllipse(DesignTokens.Digit, null, new Point(cx, y + cardHeight * 0.39), radius, radius);
-                dc.DrawEllipse(DesignTokens.Digit, null, new Point(cx, y + cardHeight * 0.61), radius, radius);
+                dc.DrawEllipse(_digitBrush, null, new Point(cx, y + cardHeight * 0.39), radius, radius);
+                dc.DrawEllipse(_digitBrush, null, new Point(cx, y + cardHeight * 0.61), radius, radius);
                 x += separatorWidth;
             }
         }
 
         if (_counter == null && (_settings.ShowDate || !_settings.Use24Hour))
             DrawCaption(dc, width, y + cardHeight + Math.Max(6, cardHeight * 0.14), cardHeight, dpi);
+        if (translate) dc.Pop();
     }
 
     internal static string FormatDate(DateTime time, StudyDateFormat style) =>
@@ -193,7 +278,7 @@ public sealed class FlipClockRenderer : FrameworkElement
         }
 
         var text = new FormattedText(caption, DateCulture, FlowDirection.LeftToRight,
-            DateTypeface, size, DesignTokens.MutedText, dpi)
+            DateTypeface, size, _captionBrush, dpi)
         {
             MaxTextWidth = width * 0.9,
             MaxLineCount = 1,
@@ -246,9 +331,9 @@ public sealed class FlipClockRenderer : FrameworkElement
         dc.DrawRoundedRectangle(null, DesignTokens.CardRim, bounds, radius, radius);
     }
 
-    private static FormattedText CreateDigit(int digit, double size, double dpi) =>
+    private FormattedText CreateDigit(int digit, double size, double dpi) =>
         new(digit.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, DigitTypeface, size, DesignTokens.Digit, dpi);
+            FlowDirection.LeftToRight, DigitTypeface, size, _digitBrush, dpi);
 
     private static void DrawHalf(DrawingContext dc, Rect bounds, Rect half, Brush face, FormattedText digit)
     {

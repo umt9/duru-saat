@@ -2,9 +2,9 @@
 
 Duru Saat, ders çalışırken saati uzaktan görebilmen için tasarlanmış sade bir flip saat. Windows’ta ekran koruyucu, Android’de ise yatay kullanıma uygun bir masa saati olarak çalışır. Siyah zeminde saat ve dakika görünür. Saniyeyi ve tarihi istersen açabilirsin.
 
-## Windows v1.1.0 · İndir ve kur
+## Windows v1.3.0 · İndir ve kur
 
-[**Windows x64 kurulum dosyasını indir**](https://github.com/umt9/duru-saat/releases/download/v1.1.0/Duru-Saat-Kurulum-x64.exe) · [Taşınabilir ZIP](https://github.com/umt9/duru-saat/releases/download/v1.1.0/Duru-Saat-Windows-x64.zip) · [Sürüm notları](https://github.com/umt9/duru-saat/releases/tag/v1.1.0)
+[**Windows x64 kurulum dosyasını indir**](https://github.com/umt9/duru-saat/releases/download/v1.3.0/Duru-Saat-Kurulum-x64.exe) · [Taşınabilir ZIP](https://github.com/umt9/duru-saat/releases/download/v1.3.0/Duru-Saat-Windows-x64.zip) · [Sürüm notları](https://github.com/umt9/duru-saat/releases/tag/v1.3.0)
 
 1. Ayarlar paneli açıksa kapat ve **Duru-Saat-Kurulum-x64.exe** dosyasını çalıştır.
 2. Başlat menüsünden **Duru Saat Ayarları**’nı aç.
@@ -14,7 +14,15 @@ Kurulum yalnızca mevcut Windows kullanıcı hesabına yapılır. Kaldırmak iç
 
 **Taşınabilir kullanım** için ZIP’in tamamını kalıcı bir klasöre çıkar ve **Duru Saat Ayarlari.exe**’yi aç. Klasörü taşımadan veya silmeden önce otomatik açılmayı devre dışı bırak. Kurulum dosyası ve ZIP aynı uygulamayı içerir.
 
-## v1.1.0 ile ders çalışırken
+## Ekran, kısayol ve gece görünümü
+
+- **Saat → Ekran** alanından **Tüm ekranlar** veya **Yalnızca ana ekran** seç. İkinci seçenekte elle başlatılan saat diğer ekranları kullanıma açık bırakır. Otomatik ekran koruyucu diğer ekranları siyah gösterir.
+- **Tam ekran kısayolu** başlangıçta kapalıdır. Ctrl + Shift veya Ctrl + Alt ile F1–F11 arasından bir tuş seçip **Uygula** düğmesine bas. Panel açık veya küçültülmüşken kısayol seçili sekmeyi tam ekrana taşır. Tekrar basınca panele dönersin. Paneli kapatmak kısayolu serbest bırakır.
+- **Görünüm → Gece** rakamları, ayraçları ve tarihi loş gösterir. İsteğe bağlı OLED kaydırması tam ekranda beş dakikada bir devreye girer. Bu sürüm [v1.2.0 denemesindeki zamanlama değişikliklerini](docs/v1.2.0-testler.md) de içerir.
+
+[Windows test sonuçları](docs/v1.3.0-test-sonuclari.txt)
+
+## Ders çalışırken
 
 - **Zamanlayıcı** sekmesinde 25, 45 veya 60 dakika seç. **Özel süre** ile 1–1440 dakika girebilirsin. Geri sayım sıfırda durur. Ses varsayılan olarak kapalıdır. Açarsan süre dolduğunda bir kez Windows uyarı sesi çalar.
 - **Kronometre** geçen süreyi ölçer. Bir saatten itibaren saat hanesi de görünür. Üst sınır 99 saat 59 dakika 59 saniyedir.

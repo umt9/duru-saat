@@ -1,0 +1,64 @@
+PASS 5 -> 15 minutes + seconds via Enable only
+PASS inactive Apply keeps the other saver at 10 min, enable 3 min then restore
+PASS invalid timeout [] blocks Apply and Enable
+PASS invalid timeout [  ] blocks Apply and Enable
+PASS invalid timeout [0] blocks Apply and Enable
+PASS invalid timeout [-1] blocks Apply and Enable
+PASS invalid timeout [1441] blocks Apply and Enable
+PASS invalid timeout [1,5] blocks Apply and Enable
+PASS invalid timeout [2.5] blocks Apply and Enable
+PASS invalid timeout [abc] blocks Apply and Enable
+PASS invalid timeout [9999999999999] blocks Apply and Enable
+PASS minute boundary 1
+PASS minute boundary 1440
+PASS preserve 90 seconds, change date format, do not touch Windows
+PASS startup with zero timeout, restore disabled state on uninstall
+PASS uninstall after user selected a third saver
+PASS external timeout and activation flag preserved on uninstall
+PASS new Windows timeout supersedes older baseline
+PASS v1.0.0 upgrade, no unknown predecessor invented
+PASS stale panel cannot take over another saver
+PASS policy controlled timeout is never set
+PASS managed selection and missing binary
+PASS activation failure: save
+PASS activation failure: backup
+PASS activation failure: select
+PASS activation failure: seconds
+PASS activation failure: active
+PASS activation failure: ignored
+PASS unreadable storage blocks overwriting preferences
+PASS failed restore retains undo data to retry
+PASS clock at midnight, then a jump to 09:37
+PASS stale profile cannot overwrite another panel
+PASS pending changes clear when edits are reverted
+PASS Turkish caption formats across midnight
+PASS manual launch uses preview without saving or activating
+PASS clock size persistence and preview
+PASS manual power request and idempotent release
+PASS study counters exclude pauses, finish once and reset
+PASS duration digits change layout in both directions
+PASS timer presets, custom limits, fullscreen return, pause and reset confirmation
+PASS fullscreen Space toggles, Escape returns without stopping the timer
+PASS appearance preview, persistence and old defaults without Windows writes
+PASS clock, countdown and stopwatch share night mode and keep paused measurements
+PASS next change aligns with minute, second and midnight, skips stale flips
+PASS counter uses its own fractional second, pauses, resumes and notifies once
+PASS renderer stops during pause and after completion on multiple displays
+PASS real WPF dispatcher completes a one-second timer once with two views
+PASS panel yields its clock in fullscreen and resumes even after launch failure
+PASS OLED offsets stay bounded and never accumulate
+PASS OLED only schedules on full screens, independent of a stopped counter
+PASS clock resynchronizes after sleep and manual time changes
+PASS night mode dims digits, separators and date but keeps the black canvas
+PASS full screen: three sizes at 100/125/150% DPI, time and date move together
+PASS primary comes first regardless of enumeration order and negative origin
+PASS primary-only leaves the other desktop usable manually and black in the saver
+PASS monitor loss, invalid geometry and fallback to a single valid display
+PASS screen selection previews without saving and persists across modes
+PASS shortcut obeys invalid duration and blocks nested launches
+PASS Windows shortcut conflict, failed save, disable and release on close
+PASS live WPF windows survive monitor replacement, one exit preserves the paused timer
+PASS isolated registry: migration and per-copy restore
+PASS render WPF panel
+PASS preview ignores wheel, full screen exits on wheel
+63 passed, 0 failed

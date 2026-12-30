@@ -16,6 +16,7 @@ internal sealed class StudyCounter
     internal bool Finished { get; private set; }
     internal bool Started { get; private set; }
     internal event Action? Completed;
+    internal event Action? StateChanged;
 
     internal StudyCounter(int duration = 0, Func<TimeSpan>? now = null)
     {
@@ -29,6 +30,7 @@ internal sealed class StudyCounter
         _duration = duration;
         _elapsed = TimeSpan.Zero;
         Started = Running = Finished = false;
+        StateChanged?.Invoke();
     }
 
     internal void Start()
@@ -36,6 +38,7 @@ internal sealed class StudyCounter
         if (Running || Finished) return;
         _startedAt = _now();
         Started = Running = true;
+        StateChanged?.Invoke();
     }
 
     internal void Pause()
@@ -44,9 +47,13 @@ internal sealed class StudyCounter
         _elapsed += _now() - _startedAt;
         Running = false;
         ReadSeconds();
+        StateChanged?.Invoke();
     }
 
-    internal int ReadSeconds()
+    internal int ReadSeconds() => ReadSeconds(out _);
+
+    // Sample once so a tick crossing a second boundary cannot skip a digit.
+    internal int ReadSeconds(out TimeSpan? nextChange)
     {
         var elapsed = Running ? _elapsed + (_now() - _startedAt) : _elapsed;
         int limit = _duration == 0 ? MaxSeconds : _duration;
@@ -57,6 +64,9 @@ internal sealed class StudyCounter
             Finished = true;
             Completed?.Invoke();
         }
+        nextChange = Running
+            ? TimeSpan.FromTicks(TimeSpan.TicksPerSecond - elapsed.Ticks % TimeSpan.TicksPerSecond)
+            : null;
         int whole = (int)Math.Min(limit, elapsed.Ticks / TimeSpan.TicksPerSecond);
         return _duration == 0 ? whole : _duration - whole;
     }

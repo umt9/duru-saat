@@ -19,8 +19,11 @@ public sealed record UserSettings
     public bool Use24Hour { get; init; } = true;
     public bool ShowSeconds { get; init; } = false;
     public bool ShowDate { get; init; } = false;
+    public bool NightMode { get; init; }
+    public bool PixelShift { get; init; }
     public StudyDateFormat DateFormat { get; init; } = StudyDateFormat.LongDate;
     public bool PrimaryScreenOnly { get; init; } = false;
+    public int FullScreenShortcut { get; init; }
 
     // Scale factors: 50–200 stored as int (percent), exposed as double 0.5–2.0
     public int HorizontalScalePct { get; init; } = 100;

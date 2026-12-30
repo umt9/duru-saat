@@ -11,11 +11,12 @@ internal static class DesignTokens
     public static readonly Brush CardShadow = Solid(0x0C0C0C);
     public static readonly Brush Digit = Solid(0xF0F0F0);
     public static readonly Brush MutedText = Solid(0xB5B5B5);
+    public static readonly Brush NightDigit = Solid(0x999999);
+    public static readonly Brush NightText = Solid(0x858585);
     public static readonly Pen CardRim = Freeze(new Pen(Solid(0x333333), 1));
     public static readonly Pen Seam = Freeze(new Pen(Solid(0x080808), 1));
 
     public const double FlipDurationMs = 520;
-    public const double TickIntervalMs = 150;
     public const double FlapShadowMaxAlpha = 0.34;
 
     private static Brush Gradient(uint top, uint bottom) =>

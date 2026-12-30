@@ -24,7 +24,7 @@ public static class Program
             return;
         }
 
-        Win32.SetProcessDPIAware();
+        Win32.ConfigureDpi();
 
         var app = new Application();
         app.ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -115,30 +115,9 @@ public static class Program
 
     private static void LaunchFullScreen(Application app)
     {
-        var settings = UserSettings.Load();
-        var screens = Win32.GetAllScreens();
-
-        Window? primary = null;
-
-        foreach (var screen in screens)
-        {
-            if (settings.PrimaryScreenOnly && !screen.IsPrimary)
-                continue;
-
-            var window = new ScreensaverWindow(settings);
-            window.SetBounds(screen.Left, screen.Top, screen.Width, screen.Height);
-
-            if (primary == null)
-            {
-                primary = window;
-                app.MainWindow = window;
-            }
-
-            window.Show();
-        }
-
-        if (primary != null)
-            app.Run();
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        new DisplaySession(UserSettings.Load(), null, null).Run();
+        if (!app.Dispatcher.HasShutdownStarted) app.Shutdown();
     }
 
     private static void LaunchPreview(Application app, IntPtr parentHwnd)

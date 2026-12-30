@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Interop;
 using Flipqlo.Native;
 using Flipqlo.Rendering;
 using Flipqlo.Engine;
@@ -15,6 +16,10 @@ public partial class ConfigWindow : Window
     private readonly IProfileStore _profiles;
     private readonly SaverController _controller;
     private UserSettings _saved = new();
+    private PanelShortcut? _shortcut;
+    private bool _launching;
+    internal Action? ExitFullScreen { get; set; }
+    private const string Conflict = "Kısayol kullanılamıyor. Başka bir tuş birleşimi seç.";
     private SaverState? _state;
     private bool _initialized;
     private string _loadedIdleMinutes = "";
@@ -41,10 +46,25 @@ public partial class ConfigWindow : Window
             ShowFeedback("Kayıtlı tercihler okunamadı. Mevcut ayarlar korunuyor.");
             ApplySettings.IsEnabled = ToggleScreenSaver.IsEnabled = IdleMinutes.IsEnabled = false;
             ShowSeconds.IsEnabled = ShowDate.IsEnabled = DateFormat.IsEnabled = false;
+            NormalMode.IsEnabled = NightMode.IsEnabled = PixelShift.IsEnabled = false;
+            ScreenChoice.IsEnabled = ShortcutChoice.IsEnabled = StartNow.IsEnabled = false;
             ToggleScreenSaver.Content = "Etkinleştir";
             return;
         }
 
+        if (_saved.NightMode) NightMode.IsChecked = true;
+        PixelShift.IsChecked = _saved.PixelShift;
+        ScreenChoice.SelectedIndex = _saved.PrimaryScreenOnly ? 1 : 0;
+        for (int i = 0; i <= PanelShortcut.Count; i++) ShortcutChoice.Items.Add(PanelShortcut.Label(i));
+        ShortcutChoice.SelectedIndex = _saved.FullScreenShortcut is >= 0 and <= PanelShortcut.Count
+            ? _saved.FullScreenShortcut : 0;
+        SourceInitialized += (_, _) =>
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            _shortcut = new PanelShortcut(HwndSource.FromHwnd(handle)!, ToggleFullScreen);
+            if (!_shortcut.TryApply(ShortcutChoice.SelectedIndex, () => { })) ShowFeedback(Conflict);
+        };
+        Closed += (_, _) => _shortcut?.Dispose();
         ShowSeconds.IsChecked = _saved.ShowSeconds;
         foreach (var label in new[] { "Küçük", "Normal", "Büyük" }) ClockSize.Items.Add(label);
         ClockSize.SelectedIndex = _saved.OverallScalePct switch { 75 => 0, 100 => 1, 125 => 2, _ => -1 };
@@ -90,7 +110,8 @@ public partial class ConfigWindow : Window
     private bool Dirty => TimeEdited || ReadClockSettings() != _saved;
 
     private void UpdateFeedback() =>
-        ShowFeedback(Dirty ? Pending : ToggleScreenSaver.ToolTip as string);
+        ShowFeedback(Dirty ? Pending : _shortcut != null && _shortcut.Current != ShortcutChoice.SelectedIndex
+            ? Conflict : ToggleScreenSaver.ToolTip as string);
 
     private void RefreshPreview()
     {
@@ -104,6 +125,10 @@ public partial class ConfigWindow : Window
         OverallScalePct = ClockSize.SelectedIndex switch { 0 => 75, 1 => 100, 2 => 125, _ => _saved.OverallScalePct },
         ShowSeconds = ShowSeconds.IsChecked == true,
         ShowDate = ShowDate.IsChecked == true,
+        NightMode = NightMode.IsChecked == true,
+        PixelShift = PixelShift.IsChecked == true,
+        PrimaryScreenOnly = ScreenChoice.SelectedIndex == 1,
+        FullScreenShortcut = ShortcutChoice.SelectedIndex,
         DateFormat = (StudyDateFormat)DateFormat.SelectedIndex
     };
 
@@ -181,20 +206,35 @@ public partial class ConfigWindow : Window
         RefreshPreview();
     }
 
-    private void OnStartNow(object sender, RoutedEventArgs e)
+    internal void ToggleFullScreen()
     {
-        if (!_initialized) return;
+        if (ExitFullScreen != null) { ExitFullScreen(); return; }
+        if (!_initialized || _launching || !StartNow.IsEnabled || !IsEnabled) return;
+        _launching = true;
         int minutes = StudyTime.SelectedIndex switch { 1 => 30, 2 => 60, 3 => 90, 4 => -1, _ => 0 };
         bool fresh = _counter is { Started: false };
-        if (fresh) _counter!.Start();
-        try { LaunchClock(this, ReadClockSettings(), minutes, _counter); }
+        // The modal window owns the live clock until it returns to this panel.
+        var preview = PreviewHost.Child as FlipClockRenderer;
+        preview?.SetSuspended(true);
+        try
+        {
+            if (fresh) _counter!.Start();
+            LaunchClock(this, ReadClockSettings(), minutes, _counter);
+        }
         catch (Exception ex) when (SettingsErrors.Expected(ex))
         {
             if (fresh) _counter!.Reset(_counter == Countdown ? SelectedMinutes() * 60 : 0);
             ShowFeedback("Saat başlatılamadı. Ders modunu kapatıp tekrar dene.");
         }
-        finally { UpdateCounterControls(); }
+        finally
+        {
+            preview?.SetSuspended(false);
+            UpdateCounterControls();
+            _launching = false;
+        }
     }
+
+    private void OnStartNow(object sender, RoutedEventArgs e) => ToggleFullScreen();
 
     private void OnApply(object sender, RoutedEventArgs e) => Save(activate: false);
 
@@ -257,7 +297,12 @@ public partial class ConfigWindow : Window
             {
                 TimeoutSeconds = state.IsTimeoutManaged ? _saved.TimeoutSeconds : seconds
             };
-            _profiles.Save(options);
+            if (_shortcut == null) _profiles.Save(options);
+            else if (!_shortcut.TryApply(options.FullScreenShortcut, () => _profiles.Save(options)))
+            {
+                ShowFeedback(Conflict);
+                return;
+            }
             _saved = options;
             saved = true;
             _controller.Apply(state, seconds, activate);

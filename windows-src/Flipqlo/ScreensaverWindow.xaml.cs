@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
+using Flipqlo.Native;
 using Flipqlo.Rendering;
 
 namespace Flipqlo;
@@ -15,11 +15,11 @@ public partial class ScreensaverWindow : Window
     public ScreensaverWindow(UserSettings settings, bool isPreview = false)
         : this(settings, isPreview, null) { }
 
-    internal ScreensaverWindow(UserSettings settings, bool isPreview, Engine.StudyCounter? counter)
+    internal ScreensaverWindow(UserSettings settings, bool isPreview, Engine.StudyCounter? counter, bool blank = false)
     {
         InitializeComponent();
 
-        Content = new FlipClockRenderer(settings, counter);
+        if (!blank) Content = new FlipClockRenderer(settings, counter, fullScreen: !isPreview);
 
         if (!isPreview)
         {
@@ -34,6 +34,7 @@ public partial class ScreensaverWindow : Window
             MouseWheel += OnInputExit;
             KeyDown += (_, e) =>
             {
+                if (Owner != null && Keyboard.Modifiers != ModifierKeys.None && e.Key != Key.Escape) return;
                 if (counter == null || e.Key == Key.Escape) CloseAll();
                 else if (e.Key == Key.Space)
                 {
@@ -48,13 +49,10 @@ public partial class ScreensaverWindow : Window
 
     public void SetBounds(int left, int top, int width, int height)
     {
-        new WindowInteropHelper(this).EnsureHandle();
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        Left = left / dpi.DpiScaleX;
-        Top = top / dpi.DpiScaleY;
-        Width = width / dpi.DpiScaleX;
-        Height = height / dpi.DpiScaleY;
-        WindowState = WindowState.Normal;
+        _initialMousePos = null;
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        if (!Win32.MoveWindow(handle, left, top, width, height, true))
+            throw new InvalidOperationException("Saat penceresi konumlandırılamadı.");
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
@@ -81,7 +79,9 @@ public partial class ScreensaverWindow : Window
 
     private void CloseAll()
     {
-        if (Owner != null) Close();
+        if (Owner != null || ManagedSession) Close();
         else Application.Current.Shutdown();
     }
+
+    internal bool ManagedSession { get; set; }
 }

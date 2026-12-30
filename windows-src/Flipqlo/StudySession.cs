@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
-using Flipqlo.Native;
 
 namespace Flipqlo;
 
@@ -44,31 +42,7 @@ internal sealed class StudySession : IDisposable
 
     internal static void Start(Window panel, UserSettings settings, int minutes, Engine.StudyCounter? counter)
     {
-        var screens = Win32.GetAllScreens();
-        var windows = new List<ScreensaverWindow>();
         using var session = new StudySession(minutes, SetThreadExecutionState);
-        try
-        {
-            foreach (var screen in screens)
-            {
-                if (settings.PrimaryScreenOnly && !screen.IsPrimary) continue;
-                var clock = new ScreensaverWindow(settings, false, counter) { Owner = panel };
-                windows.Add(clock);
-                clock.SetBounds(screen.Left, screen.Top, screen.Width, screen.Height);
-            }
-            if (windows.Count == 0) throw new InvalidOperationException();
-            var main = windows[0];
-            for (int i = 1; i < windows.Count; ++i)
-            {
-                windows[i].Closed += (_, _) => { if (main.IsVisible) main.Close(); };
-                windows[i].Show();
-            }
-            main.ShowDialog();
-        }
-        finally
-        {
-            foreach (var clock in windows)
-                if (clock.IsVisible) clock.Close();
-        }
+        new DisplaySession(settings, (ConfigWindow)panel, counter).Run();
     }
 }
