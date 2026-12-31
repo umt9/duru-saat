@@ -1,0 +1,16 @@
+PASS countdown 1 minutes and single completion
+PASS countdown 17 minutes and single completion
+PASS countdown 25 minutes and single completion
+PASS countdown 45 minutes and single completion
+PASS countdown 60 minutes and single completion
+PASS countdown 1440 minutes and single completion
+PASS pause for five minutes after ten minutes
+PASS resume after process recreation
+PASS stopwatch upper bound
+PASS hour transition in both directions
+PASS midnight
+PASS second and minute boundaries
+PASS OLED shift stays bounded through 24 hours
+PASS study mode independent of timer
+PASS 22 distinct optional keyboard shortcuts
+15 passed, 0 failed

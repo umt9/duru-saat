@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="clock" android:shortcutShortLabel="@string/clock" android:icon="@drawable/duru_saat">
+        <intent android:action="com.umt9.durusaat.clock" android:targetPackage="com.umt9.durusaat"
+            android:targetClass="com.flipqlo.screensaver.SettingsActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="timer" android:shortcutShortLabel="@string/timer" android:icon="@drawable/duru_saat">
+        <intent android:action="com.umt9.durusaat.timer" android:targetPackage="com.umt9.durusaat"
+            android:targetClass="com.flipqlo.screensaver.SettingsActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="watch" android:shortcutShortLabel="@string/watch" android:icon="@drawable/duru_saat">
+        <intent android:action="com.umt9.durusaat.watch" android:targetPackage="com.umt9.durusaat"
+            android:targetClass="com.flipqlo.screensaver.SettingsActivity"/>
+    </shortcut>
+</shortcuts>

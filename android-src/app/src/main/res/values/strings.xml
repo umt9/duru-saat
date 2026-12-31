@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Duru Saat</string>
+    <string name="timer">Zamanlayıcı</string>
+    <string name="watch">Kronometre</string>
+    <string name="clock">Saat</string>
+    <string name="start_clock">Saati göster</string>
+    <string name="show_seconds">Saniyeleri göster</string>
+    <string name="show_date">Tarihi göster</string>
+    <string name="date_format">Tarih biçimi</string>
+    <string name="brightness">Saat parlaklığı %1$d%%</string>
+    <string name="clock_hint">Ayarlara dönmek için saate çift dokun.</string>
+    <string name="clock_accessibility">Saat %1$s. Ayarlara dönmek için çift dokun.</string>
+    <string-array name="date_examples">
+        <item>4 Aralık 2026</item>
+        <item>4 Aralık Cuma</item>
+        <item>04.12.2026</item>
+    </string-array>
+</resources>

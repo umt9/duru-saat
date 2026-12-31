@@ -44,13 +44,13 @@ Kurulum yalnızca mevcut Windows kullanıcı hesabına yapılır. Kaldırmak iç
 
 [Test sonuçları ve SHA-256 değerleri](docs/v1.0.1-testler.md)
 
-## Android · Deneme APK’sı
+## Android v1.3.0 · Deneme APK’sı
 
-[Duru Saat Android APK’sını indir](https://github.com/umt9/duru-saat/releases/download/android-v1.0.0-deneme.1/Duru-Saat-Android-1.0.0-Deneme.apk) · [Android deneme sürümü sayfası](https://github.com/umt9/duru-saat/releases/tag/android-v1.0.0-deneme.1)
+[**Android APK’sını indir**](https://github.com/umt9/duru-saat/releases/download/android-v1.3.0-deneme.1/Duru-Saat-Android-v1.3.0-Deneme.apk) · [Sürüm notları](https://github.com/umt9/duru-saat/releases/tag/android-v1.3.0-deneme.1) · [Kaynak kodu ve kullanım](android-src/README.md)
 
-Android 8 ve üzeri için hazırlanan ilk deneme paketi. Telefonda APK’yı indirip Android’in kurulum ekranından aç. Uygulamayı açınca **Saati göster**’e basıp telefonu yatay koy. Saat görünürken ekran açık kalır. Saate çift dokunarak ayarlara dönebilirsin.
+Android 8 ve üzeri için saat, zamanlayıcı ve kronometre. Sayaç çalışırken tek dokunuşla duraklatabilir veya sürdürebilir, çift dokunuşla panele dönebilirsin. Gece görünümü, ders modu, OLED kaydırması, desteklenen harici ekranlar ve kısayollar da bu sürümde.
 
-APK’nın imzası doğrulandı. Redmi Note 11 Pro’da kurulum henüz tamamlanmadı.
+APK önceki Android denemesiyle aynı sertifikayı kullanıyor. [15 JVM testi](android-src/tests/results.txt) geçti. Fiziksel cihaz ve emülatör testleri henüz yapılmadı.
 
 ## Windows ekran görüntüleri
 
